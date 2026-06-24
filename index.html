@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPT 키워드 검색기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface2: #22263a;
+    --border: #2e3250;
+    --accent: #6c63ff;
+    --accent2: #a78bfa;
+    --text: #e8eaf6;
+    --muted: #8892b0;
+    --match-bg: #6c63ff22;
+    --match-border: #6c63ff88;
+    --highlight: #ffd700;
+    --success: #34d399;
+    --danger: #f87171;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    padding: 32px 40px 24px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(135deg, #1a1d27 0%, #0f1117 100%);
+  }
+
+  header h1 {
+    font-size: 1.7rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    background: linear-gradient(135deg, var(--accent2), #818cf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  header p {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-top: 4px;
+  }
+
+  .main {
+    display: flex;
+    flex: 1;
+    height: calc(100vh - 97px);
+  }
+
+  /* ── LEFT PANEL ── */
+  .left {
+    width: 300px;
+    min-width: 220px;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+
+  .upload-zone {
+    margin: 16px;
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 24px 16px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--bg);
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--match-bg);
+  }
+
+  .upload-zone input { display: none; }
+
+  .upload-icon {
+    font-size: 2rem;
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .upload-zone p {
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+  }
+
+  .upload-zone strong {
+    color: var(--accent2);
+    display: block;
+    font-size: 0.9rem;
+    margin-bottom: 4px;
+  }
+
+  .file-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 12px 12px;
+  }
+
+  .file-list h3 {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--muted);
+    padding: 8px 4px 6px;
+  }
+
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface2);
+    margin-bottom: 6px;
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    position: relative;
+  }
+
+  .file-item .file-icon { font-size: 1.1rem; flex-shrink: 0; }
+
+  .file-item .file-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text);
+  }
+
+  .file-item .file-slides {
+    color: var(--muted);
+    font-size: 0.73rem;
+    flex-shrink: 0;
+  }
+
+  .file-item .remove-btn {
+    background: none;
+    border: none;
+    color: var(--danger);
+    cursor: pointer;
+    padding: 2px 4px;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    opacity: 0;
+    transition: opacity 0.2s;
+    flex-shrink: 0;
+  }
+
+  .file-item:hover .remove-btn { opacity: 1; }
+
+  .file-loading { color: var(--muted); font-size: 0.78rem; text-align: center; padding: 8px; }
+
+  /* ── RIGHT PANEL ── */
+  .right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .search-bar {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: var(--surface);
+  }
+
+  .search-input-wrap {
+    flex: 1;
+    position: relative;
+  }
+
+  .search-input-wrap input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 1rem;
+    padding: 10px 16px 10px 40px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-input-wrap input:focus {
+    border-color: var(--accent);
+  }
+
+  .search-input-wrap .search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .search-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 10px 22px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+
+  .search-btn:hover { background: #7c74ff; }
+  .search-btn:active { transform: scale(0.97); }
+  .search-btn:disabled { background: var(--border); cursor: not-allowed; }
+
+  .options-bar {
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    background: var(--bg);
+  }
+
+  .options-bar label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .options-bar input[type="checkbox"] {
+    accent-color: var(--accent);
+    width: 14px;
+    height: 14px;
+  }
+
+  .result-count {
+    margin-left: auto;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  .result-count span { color: var(--accent2); font-weight: 600; }
+
+  /* ── RESULTS ── */
+  .results {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+  }
+
+  .results::-webkit-scrollbar { width: 6px; }
+  .results::-webkit-scrollbar-track { background: transparent; }
+  .results::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: var(--muted);
+    gap: 12px;
+    text-align: center;
+  }
+
+  .empty-state .icon { font-size: 3rem; }
+  .empty-state p { font-size: 0.88rem; line-height: 1.6; }
+
+  /* PPT result group */
+  .ppt-group {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+
+  .ppt-group-header {
+    padding: 12px 16px;
+    background: var(--surface2);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .ppt-group-header:hover { background: #262a40; }
+
+  .ppt-group-header .ppt-icon { font-size: 1.2rem; }
+
+  .ppt-group-header .ppt-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+    flex: 1;
+    color: var(--accent2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .match-badge {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border-radius: 20px;
+    padding: 2px 10px;
+    flex-shrink: 0;
+  }
+
+  .ppt-group-header .toggle-icon {
+    color: var(--muted);
+    font-size: 0.8rem;
+    flex-shrink: 0;
+    transition: transform 0.2s;
+  }
+
+  .ppt-group.collapsed .toggle-icon { transform: rotate(-90deg); }
+
+  .slide-matches { padding: 8px; }
+
+  .ppt-group.collapsed .slide-matches { display: none; }
+
+  .slide-result {
+    background: var(--match-bg);
+    border: 1px solid var(--match-border);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    position: relative;
+  }
+
+  .slide-result:last-child { margin-bottom: 0; }
+
+  .slide-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .slide-num {
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    border-radius: 6px;
+    padding: 2px 8px;
+    flex-shrink: 0;
+  }
+
+  .slide-title-text {
+    color: var(--muted);
+    font-size: 0.78rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .match-count-sm {
+    font-size: 0.72rem;
+    color: var(--success);
+    flex-shrink: 0;
+  }
+
+  .context-lines { display: flex; flex-direction: column; gap: 4px; }
+
+  .context-line {
+    font-size: 0.82rem;
+    line-height: 1.55;
+    color: var(--text);
+    background: var(--surface2);
+    border-radius: 6px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--accent);
+    word-break: break-all;
+  }
+
+  .context-line mark {
+    background: var(--highlight);
+    color: #1a1a1a;
+    border-radius: 3px;
+    padding: 0 2px;
+    font-weight: 700;
+  }
+
+  /* Loading spinner */
+  .spinner {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Scrollbar for file list */
+  .file-list::-webkit-scrollbar { width: 4px; }
+  .file-list::-webkit-scrollbar-track { background: transparent; }
+  .file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔍 PPT 키워드 검색기</h1>
+  <p>여러 PPT 파일을 업로드하고 원하는 단어가 어떤 파일의 몇 번째 슬라이드에 있는지 찾아보세요</p>
+</header>
+
+<div class="main">
+  <!-- LEFT: upload + file list -->
+  <div class="left">
+    <label class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept=".pptx" multiple>
+      <span class="upload-icon">📂</span>
+      <strong>PPT 파일 업로드</strong>
+      <p>클릭하거나 파일을 드래그하세요<br>.pptx 형식만 지원</p>
+    </label>
+
+    <div class="file-list" id="fileList">
+      <h3>업로드된 파일 (<span id="fileCount">0</span>)</h3>
+      <div id="fileItems"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: search + results -->
+  <div class="right">
+    <div class="search-bar">
+      <div class="search-input-wrap">
+        <span class="search-icon">🔎</span>
+        <input type="text" id="searchInput" placeholder="검색할 단어를 입력하세요..." autocomplete="off">
+      </div>
+      <button class="search-btn" id="searchBtn" onclick="doSearch()">검색</button>
+    </div>
+
+    <div class="options-bar">
+      <label>
+        <input type="checkbox" id="caseSensitive"> 대소문자 구분
+      </label>
+      <label>
+        <input type="checkbox" id="wholeWord"> 단어 단위 검색
+      </label>
+      <div class="result-count" id="resultCount"></div>
+    </div>
+
+    <div class="results" id="results">
+      <div class="empty-state">
+        <div class="icon">📎</div>
+        <p>PPT 파일을 업로드하고<br>검색어를 입력하면 결과가 여기에 표시됩니다</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const pptData = {}; // key: filename, value: { slides: [{num, title, texts:[]}] }
+
+// ── Upload Zone ────────────────────────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('drag-over');
+  const files = [...e.dataTransfer.files].filter(f => f.name.endsWith('.pptx'));
+  processFiles(files);
+});
+fileInput.addEventListener('change', e => processFiles([...e.target.files]));
+
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doSearch();
+});
+
+// ── Parse PPTX ────────────────────────────────────────────────────────────
+async function processFiles(files) {
+  for (const file of files) {
+    if (pptData[file.name]) continue; // skip duplicates
+    addFileLoading(file.name);
+    try {
+      const slides = await parsePptx(file);
+      pptData[file.name] = { slides };
+      updateFileItem(file.name, slides.length, false);
+    } catch (err) {
+      updateFileItem(file.name, 0, true);
+      console.error(err);
+    }
+  }
+  renderFileCount();
+}
+
+async function parsePptx(file) {
+  const zip = await JSZip.loadAsync(file);
+  const slideFiles = Object.keys(zip.files)
+    .filter(n => n.match(/^ppt\/slides\/slide\d+\.xml$/))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/\d+/)[0]);
+      const nb = parseInt(b.match(/\d+/)[0]);
+      return na - nb;
+    });
+
+  const slides = [];
+  for (let i = 0; i < slideFiles.length; i++) {
+    const xml = await zip.files[slideFiles[i]].async('string');
+    const texts = extractTextsFromXml(xml);
+    slides.push({
+      num: i + 1,
+      title: texts[0] || `슬라이드 ${i + 1}`,
+      texts
+    });
+  }
+  return slides;
+}
+
+function extractTextsFromXml(xml) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xml, 'text/xml');
+
+  // Collect all <a:r> (run) nodes grouped by their parent <a:p> (paragraph)
+  const paragraphs = doc.querySelectorAll('p\\:sp, [xmlns\\:p]');
+  
+  // Simpler: just get all <a:t> text runs and group by paragraph
+  const allTexts = [];
+  
+  // Get paragraphs
+  const paras = doc.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'p');
+  for (const para of paras) {
+    const runs = para.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 'r');
+    const parts = [];
+    for (const r of runs) {
+      const tNodes = r.getElementsByTagNameNS('http://schemas.openxmlformats.org/drawingml/2006/main', 't');
+      for (const t of tNodes) {
+        if (t.textContent.trim()) parts.push(t.textContent);
+      }
+    }
+    const line = parts.join('').trim();
+    if (line) allTexts.push(line);
+  }
+
+  // Deduplicate adjacent identical
+  return allTexts.filter((t, i, arr) => t !== arr[i - 1]);
+}
+
+// ── File list UI ───────────────────────────────────────────────────────────
+function addFileLoading(name) {
+  const el = document.createElement('div');
+  el.className = 'file-item';
+  el.id = 'fi-' + CSS.escape(name);
+  el.innerHTML = `
+    <span class="file-icon">📊</span>
+    <span class="file-name" title="${escHtml(name)}">${escHtml(truncate(name, 22))}</span>
+    <span class="file-slides"><span class="spinner"></span></span>
+  `;
+  document.getElementById('fileItems').appendChild(el);
+}
+
+function updateFileItem(name, count, error) {
+  const el = document.getElementById('fi-' + CSS.escape(name));
+  if (!el) return;
+  if (error) {
+    el.innerHTML = `
+      <span class="file-icon">❌</span>
+      <span class="file-name" title="${escHtml(name)}">${escHtml(truncate(name, 22))}</span>
+      <span class="file-slides" style="color:var(--danger)">오류</span>
+    `;
+  } else {
+    el.innerHTML = `
+      <span class="file-icon">📊</span>
+      <span class="file-name" title="${escHtml(name)}">${escHtml(truncate(name, 22))}</span>
+      <span class="file-slides">${count}슬라이드</span>
+      <button class="remove-btn" onclick="removeFile('${escJs(name)}')" title="제거">✕</button>
+    `;
+  }
+}
+
+function removeFile(name) {
+  delete pptData[name];
+  const el = document.getElementById('fi-' + CSS.escape(name));
+  if (el) el.remove();
+  renderFileCount();
+}
+
+function renderFileCount() {
+  const n = Object.keys(pptData).length;
+  document.getElementById('fileCount').textContent = n;
+  fileInput.value = '';
+}
+
+// ── Search ─────────────────────────────────────────────────────────────────
+function doSearch() {
+  const query = document.getElementById('searchInput').value.trim();
+  const caseSensitive = document.getElementById('caseSensitive').checked;
+  const wholeWord = document.getElementById('wholeWord').checked;
+  const resultsEl = document.getElementById('results');
+  const countEl = document.getElementById('resultCount');
+
+  if (!query) {
+    resultsEl.innerHTML = `<div class="empty-state"><div class="icon">💡</div><p>검색어를 입력해 주세요</p></div>`;
+    countEl.innerHTML = '';
+    return;
+  }
+
+  if (Object.keys(pptData).length === 0) {
+    resultsEl.innerHTML = `<div class="empty-state"><div class="icon">📎</div><p>먼저 PPT 파일을 업로드해 주세요</p></div>`;
+    countEl.innerHTML = '';
+    return;
+  }
+
+  // Build regex
+  let pattern = escRegex(query);
+  if (wholeWord) pattern = `(?<![가-힣\\w])${pattern}(?![가-힣\\w])`;
+  const flags = caseSensitive ? 'g' : 'gi';
+  const regex = new RegExp(pattern, flags);
+
+  let totalMatches = 0;
+  let pptMatches = 0;
+  const html = [];
+
+  for (const [filename, { slides }] of Object.entries(pptData)) {
+    const matchedSlides = [];
+
+    for (const slide of slides) {
+      const matchedTexts = [];
+      let slideMatchCount = 0;
+
+      for (const text of slide.texts) {
+        const matchCount = (text.match(regex) || []).length;
+        if (matchCount > 0) {
+          slideMatchCount += matchCount;
+          matchedTexts.push({ text, matchCount });
+        }
+      }
+
+      if (matchedTexts.length > 0) {
+        matchedSlides.push({ ...slide, matchedTexts, slideMatchCount });
+        totalMatches += slideMatchCount;
+      }
+    }
+
+    if (matchedSlides.length > 0) {
+      pptMatches++;
+      html.push(renderPptGroup(filename, matchedSlides, regex, query));
+    }
+  }
+
+  if (html.length === 0) {
+    resultsEl.innerHTML = `<div class="empty-state"><div class="icon">🔍</div><p>"${escHtml(query)}"에 대한 검색 결과가 없습니다<br>다른 단어로 검색해 보세요</p></div>`;
+    countEl.innerHTML = '';
+    return;
+  }
+
+  resultsEl.innerHTML = html.join('');
+  countEl.innerHTML = `<span>${totalMatches}</span>개 발견 (파일 ${pptMatches}개)`;
+
+  // Toggle collapse on group header click
+  resultsEl.querySelectorAll('.ppt-group-header').forEach(h => {
+    h.addEventListener('click', () => {
+      h.closest('.ppt-group').classList.toggle('collapsed');
+    });
+  });
+}
+
+function renderPptGroup(filename, slides, regex, query) {
+  const totalMatches = slides.reduce((a, s) => a + s.slideMatchCount, 0);
+  const slideHtml = slides.map(s => renderSlideResult(s, regex)).join('');
+  return `
+    <div class="ppt-group">
+      <div class="ppt-group-header">
+        <span class="ppt-icon">📊</span>
+        <span class="ppt-name" title="${escHtml(filename)}">${escHtml(filename)}</span>
+        <span class="match-badge">${totalMatches}건</span>
+        <span class="toggle-icon">▼</span>
+      </div>
+      <div class="slide-matches">${slideHtml}</div>
+    </div>
+  `;
+}
+
+function renderSlideResult(slide, regex) {
+  const contextHtml = slide.matchedTexts.map(({ text }) => {
+    const highlighted = text.replace(regex, m => `<mark>${escHtml(m)}</mark>`);
+    return `<div class="context-line">${highlighted}</div>`;
+  }).join('');
+
+  return `
+    <div class="slide-result">
+      <div class="slide-meta">
+        <span class="slide-num">슬라이드 ${slide.num}</span>
+        <span class="slide-title-text">${escHtml(truncate(slide.title, 40))}</span>
+        <span class="match-count-sm">✓ ${slide.slideMatchCount}회 등장</span>
+      </div>
+      <div class="context-lines">${contextHtml}</div>
+    </div>
+  `;
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function escJs(s) { return s.replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+function escRegex(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+function truncate(s, n) { return s.length > n ? s.slice(0, n) + '…' : s; }
+</script>
+</body>
+</html>
